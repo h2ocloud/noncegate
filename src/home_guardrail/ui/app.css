@@ -42,10 +42,14 @@ code { font-family: var(--mono); }
 .banner { margin-top: 12px; padding: 8px 12px; border: 1px solid var(--red); background: var(--card); color: var(--red); }
 .banner.info { border-color: var(--line); color: var(--muted); }
 
-main { display: grid; gap: 16px; margin-top: 16px; }
+/* One explicit, shrinkable column. With the default `auto` track a wide table's min-content width stretched the whole
+   grid (and every card and tile in it) past a phone's viewport; `minmax(0, 1fr)` plus `min-width: 0` on the grid items
+   lets the track follow the viewport so each table scrolls inside its own .scroll box instead. */
+main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 16px; }
+main > *, .tiles > *, .cols > *, .card { min-width: 0; }
 .card { background: var(--card); border: 1px solid var(--line); padding: 12px 14px; }
 
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 12px; }
 .tile .k { color: var(--muted); font-size: 12px; }
 .tile .v { font-size: 24px; font-weight: 700; }
 .tile .v.ok { color: var(--green); }
@@ -67,16 +71,20 @@ button.row { padding: 0 8px; font-size: 12px; }
 
 .filters { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-bottom: 8px; }
 
-.scroll { overflow-x: auto; }
+.scroll { overflow-x: auto; max-width: 100%; }
 table { width: 100%; border-collapse: collapse; }
 th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
 th { color: var(--muted); font-weight: 400; font-size: 12px; white-space: nowrap; }
 td.num, th.num { text-align: right; }
 td.nowrap { white-space: nowrap; }
-td.wrap { overflow-wrap: anywhere; word-break: break-word; min-width: 160px; }
+/* Model names and rule ids break only where they already have a break point (after a hyphen, after a comma and space).
+   A longer one makes its table scroll sideways inside .scroll; it is never torn apart mid-word. */
+td.wrap { overflow-wrap: normal; word-break: normal; min-width: 160px; }
+/* The replay header lists ids and hashes: those have no break points at all, so they may wrap anywhere. */
+.replay td.wrap { overflow-wrap: anywhere; }
 tr.sel td { background: var(--paper); }
 
-.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 16px; }
 .bar { display: block; height: 8px; background: var(--green); min-width: 1px; }
 .bar.red { background: var(--red); }
 .bar.grey { background: var(--muted); }
@@ -102,4 +110,11 @@ summary { cursor: pointer; color: var(--muted); }
   body { padding: 0 10px 24px; }
   input[type="password"] { width: 100%; }
   .conn { width: 100%; }
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .tile .v { font-size: 22px; }
+  .cols { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 360px) {
+  .tiles { grid-template-columns: minmax(0, 1fr); }
 }

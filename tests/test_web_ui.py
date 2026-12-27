@@ -284,6 +284,67 @@ def test_card_surface_and_hairline_follow_the_nonce_gate_palette() -> None:
     assert "--green: #2F5D50" in CSS and "--red: #B83B2A" in CSS
 
 
+# ---- responsive: nothing may push the page wider than the viewport -----------------------------
+
+
+def _media_block(query: str) -> str:
+    """The text between the braces of ``@media <query> { ... }`` (braces counted, so nested rules are kept)."""
+    start = CSS_CODE.index(f"@media {query}")
+    depth, i = 0, CSS_CODE.index("{", start)
+    begin = i + 1
+    while True:
+        depth += CSS_CODE[i] == "{"
+        depth -= CSS_CODE[i] == "}"
+        if depth == 0:
+            return CSS_CODE[begin:i]
+        i += 1
+
+
+def _declarations(selector: str, css: str = CSS_CODE) -> str:
+    """Every declaration block whose selector list contains ``selector`` exactly, joined."""
+    bodies = []
+    for sel, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css):
+        if selector in {part.strip() for part in sel.split(",")}:
+            bodies.append(body)
+    return " ".join(bodies)
+
+
+def test_the_page_declares_a_mobile_viewport() -> None:
+    assert '<meta name="viewport" content="width=device-width, initial-scale=1">' in HTML
+
+
+def test_main_grid_has_a_shrinkable_column_and_every_grid_item_may_shrink() -> None:
+    """A wide table's min-content width must not stretch the grid track (the 390px page was ~1007px wide)."""
+    assert re.search(r"grid-template-columns:\s*minmax\(0,\s*1fr\)", _declarations("main")), "main needs one minmax(0, 1fr) column, not an auto track"
+    for selector in ("main > *", ".tiles > *", ".cols > *", ".card"):
+        assert re.search(r"min-width:\s*0\b", _declarations(selector)), f"{selector} needs min-width: 0"
+
+
+def test_scroll_boxes_keep_a_wide_table_inside_the_card() -> None:
+    scroll = _declarations(".scroll")
+    assert re.search(r"overflow-x:\s*auto", scroll) and re.search(r"max-width:\s*100%", scroll)
+    tables = len(re.findall(r"<table\b", HTML))
+    wrapped = len(re.findall(r'<div class="scroll">\s*<table\b', HTML))
+    assert tables == wrapped >= 4, "every table in the page sits directly in a .scroll box"
+    assert "h('div', { class: 'scroll' }, h('table'" in JS, "the replay table, built by the script, is wrapped in .scroll too"
+
+
+def test_phone_breakpoint_collapses_tiles_and_columns_without_overflow() -> None:
+    phone = _media_block("(max-width: 720px)")
+    assert re.search(r"\.tiles\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)", phone), "tiles become 2 x 2"
+    assert re.search(r"\.cols\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)", phone), "the two-up tables stack"
+    assert re.search(r"\.tiles\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)", _media_block("(max-width: 360px)")), "tiles are one column on the narrowest phones"
+    for selector in (".tiles", ".cols"):  # the fluid track may never be wider than its container
+        assert "min(" in _declarations(selector), selector
+
+
+def test_long_model_names_scroll_or_break_at_hyphens_never_mid_word() -> None:
+    wrap = _declarations("td.wrap")
+    assert re.search(r"overflow-wrap:\s*normal", wrap) and re.search(r"word-break:\s*normal", wrap)
+    assert "anywhere" not in wrap and "break-word" not in wrap and "break-all" not in wrap
+    assert "anywhere" in _declarations(".replay td.wrap"), "only the replay header, which lists ids and hashes, may wrap anywhere"
+
+
 # ---- packaging -------------------------------------------------------------------------------
 
 

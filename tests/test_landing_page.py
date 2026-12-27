@@ -120,6 +120,93 @@ def test_all_eleven_known_gaps_are_listed_in_red_and_are_declared_gaps() -> None
     assert num_sizes[0] == num_sizes[1], "the 11 gaps get the same numeral size as 89 + 38"
 
 
+ASSETS = ROOT / "docs" / "assets"
+SHOTS = {"ui-desktop-1280.png": (1280, 1080), "ui-mobile-390.png": (780, 1966)}  # the mobile shot is a 390 CSS px viewport at 2x
+
+
+def _section(section_id: str) -> str:
+    match = re.search(rf'<section id="{section_id}".*?</section>', HTML, re.S)
+    assert match, section_id
+    return match.group(0)
+
+
+def _png_chunks(data: bytes) -> list[str]:
+    assert data[:8] == b"\x89PNG\r\n\x1a\n"
+    kinds, pos = [], 8
+    while pos < len(data):
+        length = int.from_bytes(data[pos : pos + 4], "big")
+        kinds.append(data[pos + 4 : pos + 8].decode("ascii"))
+        pos += 12 + length
+    return kinds
+
+
+@pytest.mark.parametrize("name", list(SHOTS))
+def test_ui_screenshots_are_shipped_optimised_and_carry_no_metadata(name: str) -> None:
+    data = (ASSETS / name).read_bytes()
+    assert len(data) < 300_000, "an optimised flat-colour PNG, not a raw capture"
+    width, height = int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+    assert (width, height) == SHOTS[name]
+    chunks = _png_chunks(data)
+    assert chunks[0] == "IHDR" and chunks[-1] == "IEND"
+    assert not {"tEXt", "iTXt", "zTXt", "eXIf", "tIME"} & set(chunks), "no embedded text, path or timestamp metadata"
+
+
+def test_console_section_shows_both_screenshots_with_relative_paths_size_and_bilingual_alt() -> None:
+    sec = _section("console")
+    imgs = re.findall(r"<img\b[^>]*>", sec, re.S)
+    assert len(imgs) == 2
+    for img, (name, (w, h)) in zip(imgs, SHOTS.items(), strict=True):
+        assert f'src="assets/{name}"' in img, "repo-relative path, no CDN"
+        assert f'width="{w}"' in img and f'height="{h}"' in img, "intrinsic size keeps the layout from jumping"
+        alt_en, alt_zh = re.search(r'data-alt-en="([^"]+)"', img), re.search(r'data-alt-zh="([^"]+)"', img)
+        assert alt_en and alt_zh and len(alt_en.group(1)) > 40 and len(alt_zh.group(1)) > 20
+        assert f'alt="{alt_en.group(1)}"' in img, "without script the alt text is the English one"
+        assert re.search(r"[\u4e00-\u9fff]", alt_zh.group(1)) and not re.search(r"[\u4e00-\u9fff]", alt_en.group(1))
+    assert "img[data-alt-en]" in HTML and "data-alt-zh" in HTML.split("function setLang", 1)[1].split("setLang(lang(), false)", 1)[0], "setLang swaps the alt text"
+    assert '<figcaption' in sec and sec.count('lang="en"') == sec.count('lang="zh-Hant"')
+
+
+def test_console_copy_names_the_local_read_only_hash_chain_and_replay_points() -> None:
+    flat = re.sub(r"<[^>]+>", " ", _section("console"))
+    for phrase in ("127.0.0.1", "read-only", "hash-chain", "replay", "Replay", "GET"):
+        assert phrase in flat, phrase
+    for phrase in ("唯讀", "雜湊鏈", "replay", "127.0.0.1"):
+        assert phrase in flat, phrase
+
+
+def test_screenshots_sit_side_by_side_on_desktop_and_stack_on_small_screens_inside_a_flat_hairline() -> None:
+    assert re.search(r"\.shots\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*2\.6fr\)\s+minmax\(0,\s*1fr\)", CSS)
+    stacked = re.search(r"@media \(max-width: 900px\)\s*\{(.*?)\n\}", CSS, re.S).group(1)
+    assert re.search(r"\.shots\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)", stacked)
+    img_rule = re.search(r"\.shot img\s*\{([^}]*)\}", CSS).group(1)
+    assert "border: 1px solid var(--line)" in img_rule and "width: 100%" in img_rule and "height: auto" in img_rule
+    assert "radius" not in img_rule and "shadow" not in img_rule
+
+
+def test_watcher_section_keeps_the_core_offline_and_lists_the_alert_kinds() -> None:
+    sec = _section("watcher")
+    flat = re.sub(r"<[^>]+>", " ", sec)
+    assert "scripts/telegram_watcher.py" in flat
+    assert "never opens an outbound connection" in flat and "Never connects outward" in flat
+    assert "從不對外連網" in flat and "從不對外連線" in flat
+    for kind in ("blocked", "tool_blocked", "approval_required", "secret redaction", "機密遮罩"):
+        assert kind in flat, kind
+    assert "Never prompts, replies, tool arguments, model names or secrets" in flat
+    assert "only piece that talks to Telegram" in flat
+    assert not re.search(r"(?:proxy|core)[^.]{0,40}(?:sends|connects to) Telegram", flat, re.I), "the core is never said to reach Telegram"
+    assert sec.count('lang="en"') == sec.count('lang="zh-Hant"')
+
+
+def test_new_sections_add_no_external_dependency_script_or_inline_style_and_come_before_quickstart() -> None:
+    both = _section("console") + _section("watcher")
+    assert not re.search(r"\b(?:src|srcset)=\"(?:https?:)?//", both), "images and everything else come from this repository"
+    assert " style=" not in both and "<script" not in both and "<link" not in both and "<iframe" not in both
+    hrefs = re.findall(r'href="([^"]+)"', both)
+    assert all(h.startswith(("assets/", "https://github.com/h2ocloud/noncegate")) for h in hrefs), hrefs
+    assert HTML.index('id="console"') < HTML.index('id="watcher"') < HTML.index('id="quickstart"')
+    assert 'class="copy"' not in both
+
+
 def test_page_has_no_private_addresses_or_internal_names() -> None:
     for ip in re.findall(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", HTML):
         assert ip == "127.0.0.1", ip

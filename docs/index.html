@@ -263,6 +263,24 @@ html[data-lang="zh"] .gaps li.leak .id::after { content: " · 已外洩"; font-f
 .qnote { margin-top: 32px; font-size: 14.5px; color: var(--ink2); max-width: 80ch; }
 .qnote a { color: var(--ink); }
 
+/* ---- operate: the /ui report console and the Telegram watcher ---- */
+.shots { display: grid; grid-template-columns: minmax(0, 2.6fr) minmax(0, 1fr); gap: 28px; margin-top: 40px; align-items: start; }
+.shot { min-width: 0; }
+.shot a { display: block; line-height: 0; }
+.shot img { display: block; width: 100%; height: auto; border: 1px solid var(--line); background: var(--surface); }
+.shot figcaption { margin-top: 12px; font-size: 14px; line-height: 1.5; color: var(--ink2); max-width: 62ch; }
+.shot figcaption b { color: var(--ink); font-weight: 600; }
+html[data-lang="zh"] .shot figcaption { line-height: 1.7; }
+.facts { margin-top: 36px; max-width: 920px; border-top: 1px solid var(--ink); }
+.facts .f { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 4px 24px; padding: 14px 0; border-bottom: 1px solid var(--line); align-items: baseline; }
+.facts dt { font-family: var(--mono); font-size: 13px; color: var(--ink2); }
+.facts dd { margin: 0; font-size: 15.5px; }
+.facts dd code { font-size: 0.92em; }
+.facts .no-out { color: var(--green); font-weight: 600; }
+.sample { max-width: 920px; margin-top: 28px; }
+.sample .cmd pre { font-size: 12.5px; }
+.sample .qnote { margin-top: 12px; }
+
 /* ---- footer ---- */
 footer.site { border-top: 1px solid var(--line); padding: 44px 0 72px; font-size: 14px; color: var(--ink2); }
 footer.site p { max-width: 90ch; }
@@ -275,8 +293,13 @@ footer.site .links { margin-top: 18px; display: flex; flex-wrap: wrap; gap: 6px 
   .lab { grid-template-columns: minmax(0, 1fr); }
   .entries { max-height: 340px; }
 }
+@media (max-width: 900px) {
+  .shots { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+  .shot.m { max-width: 390px; }
+}
 @media (max-width: 768px) {
   :root { --body: 16px; }
+  .facts .f { grid-template-columns: minmax(0, 1fr); }
   .scn { grid-template-columns: minmax(0, 1fr); max-width: none; }
   .pipe { grid-template-columns: minmax(0, 1fr); }
   .wire { height: 46px; }
@@ -583,10 +606,91 @@ footer.site .links { margin-top: 18px; display: flex; flex-wrap: wrap; gap: 6px 
   </div>
 </section>
 
-<!-- 6 · QUICKSTART -->
+<!-- 5 · LOCAL REPORT CONSOLE (/ui) -->
+<section id="console" aria-labelledby="h-ui">
+  <div class="wrap">
+    <p class="eyebrow">05 / <span lang="en">the local report console</span><span lang="zh-Hant">本機報表主控台</span></p>
+    <h2 id="h-ui"><span lang="en">See the ledger. Change nothing.</span><span lang="zh-Hant">看得到帳本，動不了任何東西。</span></h2>
+    <p class="lede">
+      <span lang="en"><code>GET /ui</code> is one read-only page, served by the proxy on <code>127.0.0.1</code>: overview tiles, hash-chain verification, recent events with their rule hits, pending tool-call approvals (display only) and a replay of any single event. It sends GET requests to its own server only, loads no external font or script, and keeps your token in the tab.</span>
+      <span lang="zh-Hant"><code>GET /ui</code> 是一頁唯讀報表，由代理在 <code>127.0.0.1</code> 提供：統計卡片、雜湊鏈驗證、近期事件與命中的規則、待核准的工具呼叫（僅顯示）、以及任何單一事件的 replay。它只對自己的伺服器發 GET 請求，不載入外部字型或腳本，token 只留在分頁裡。</span>
+    </p>
+
+    <div class="shots">
+      <figure class="shot d">
+        <a href="assets/ui-desktop-1280.png"><img src="assets/ui-desktop-1280.png" width="1280" height="1080" decoding="async"
+          alt="The NonceGate /ui report at 1280 pixels wide: four overview tiles (12 events, 5 alerts, 2 pending approvals, hash chain VERIFIED) above a table of recent ledger events, with blocked and tool_blocked decisions in red and allowed in green."
+          data-alt-en="The NonceGate /ui report at 1280 pixels wide: four overview tiles (12 events, 5 alerts, 2 pending approvals, hash chain VERIFIED) above a table of recent ledger events, with blocked and tool_blocked decisions in red and allowed in green."
+          data-alt-zh="寬度 1280 像素的 NonceGate /ui 報表：上方四張統計卡片（12 筆事件、5 則警示、2 筆待核准、雜湊鏈 VERIFIED），下方是近期帳本事件表，被攔截與被擋下的決定為磚紅色，放行為墨綠色。"></a>
+        <figcaption>
+          <span lang="en"><b>Desktop, 1280&nbsp;px.</b> Hash chain <span class="green">VERIFIED</span>, alerts in <span class="red">red</span>, a Replay button on every event.</span>
+          <span lang="zh-Hant"><b>桌面版，1280&nbsp;px。</b>雜湊鏈<span class="green">已驗證</span>，警示以<span class="red">磚紅</span>標出，每筆事件都有 Replay 按鈕。</span>
+        </figcaption>
+      </figure>
+      <figure class="shot m">
+        <a href="assets/ui-mobile-390.png"><img src="assets/ui-mobile-390.png" width="780" height="1966" decoding="async"
+          alt="The same /ui report on a 390 pixel wide phone: one column, the four tiles in a two by two grid, the hash-chain card, and the events table scrolling sideways inside its own card."
+          data-alt-en="The same /ui report on a 390 pixel wide phone: one column, the four tiles in a two by two grid, the hash-chain card, and the events table scrolling sideways inside its own card."
+          data-alt-zh="同一份 /ui 報表在 390 像素寬的手機上：單欄排列，四張統計卡片成 2×2，下方是雜湊鏈卡片，事件表在自己的卡片內橫向捲動。"></a>
+        <figcaption>
+          <span lang="en"><b>Phone, 390&nbsp;px.</b> One column; a wide table scrolls inside its own card, never the page.</span>
+          <span lang="zh-Hant"><b>手機版，390&nbsp;px。</b>單欄；寬表格在自己的卡片內捲動，不會撐開整頁。</span>
+        </figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<!-- 6 · STANDALONE TELEGRAM WATCHER -->
+<section id="watcher" aria-labelledby="h-watch">
+  <div class="wrap">
+    <p class="eyebrow">06 / <span lang="en">optional alerts, outside the core</span><span lang="zh-Hant">選用的警報，在核心之外</span></p>
+    <h2 id="h-watch"><span lang="en">Alerts leave through a separate script.</span><span lang="zh-Hant">警報由另一支獨立腳本送出。</span></h2>
+    <p class="lede">
+      <span lang="en">The proxy never opens an outbound connection. <code>scripts/telegram_watcher.py</code> is a separate, optional process that uses only the Python standard library: it polls your local ledger and sends one short, de-identified summary per anomaly.</span>
+      <span lang="zh-Hant">代理從不對外連網。<code>scripts/telegram_watcher.py</code> 是另外執行的選用程式，只用 Python 標準函式庫：它輪詢你的本機帳本，每個異常只送出一則去識別化的簡短摘要。</span>
+    </p>
+
+    <dl class="facts">
+      <div class="f">
+        <dt><span lang="en">core proxy</span><span lang="zh-Hant">核心代理</span></dt>
+        <dd><span class="no-out"><span lang="en">Never connects outward.</span><span lang="zh-Hant">從不對外連線。</span></span> <span lang="en">It gains no Telegram code and no dependency.</span><span lang="zh-Hant">沒有 Telegram 程式碼，也沒有新增依賴。</span></dd>
+      </div>
+      <div class="f">
+        <dt><span lang="en">watcher</span><span lang="zh-Hant">watcher</span></dt>
+        <dd><span lang="en">Polls the local <code>GET /v1/ledger</code> and is the only piece that talks to Telegram. Not running it changes nothing.</span><span lang="zh-Hant">輪詢本機的 <code>GET /v1/ledger</code>，是唯一會連到 Telegram 的元件。不執行它，什麼都不會改變。</span></dd>
+      </div>
+      <div class="f">
+        <dt><span lang="en">what it reports</span><span lang="zh-Hant">回報什麼</span></dt>
+        <dd><span class="red"><code>blocked</code> · <code>tool_blocked</code> · <code>approval_required</code> · <span lang="en">secret redaction</span><span lang="zh-Hant">機密遮罩</span></span><span lang="en">.</span><span lang="zh-Hant">。</span> <span lang="en">Normal <code>allowed</code> traffic is never sent.</span><span lang="zh-Hant">正常放行的流量一律不送。</span></dd>
+      </div>
+      <div class="f">
+        <dt><span lang="en">a message holds</span><span lang="zh-Hant">摘要只含</span></dt>
+        <dd><span lang="en">Event id, type, time, rule names, counts and one fixed sentence. Never prompts, replies, tool arguments, model names or secrets.</span><span lang="zh-Hant">事件 ID、類型、時間、規則名稱、次數與一句固定說明。絕不含提示詞、回覆、工具參數、模型名稱或機密。</span></dd>
+      </div>
+    </dl>
+
+    <div class="sample">
+      <div class="cmd">
+<pre><code>NonceGate alert - event #42
+type: tool_blocked, approval_required
+time: 2026-12-27T05:12:33.123+00:00
+rules: git.destructive
+tool calls: approval_required x1
+approvals: #7</code></pre>
+      </div>
+      <p class="qnote">
+        <span lang="en">A sample message, as <code>--dry-run --once</code> prints it. See the <a href="https://github.com/h2ocloud/noncegate#telegram-anomaly-alerts-optional-external">README</a> for setup.</span>
+        <span lang="zh-Hant">範例摘要，與 <code>--dry-run --once</code> 印出的格式相同。設定方式見 <a href="https://github.com/h2ocloud/noncegate/blob/main/README.zh-TW.md">README 繁中</a>。</span>
+      </p>
+    </div>
+  </div>
+</section>
+
+<!-- 7 · QUICKSTART -->
 <section id="quickstart" aria-labelledby="h-qs">
   <div class="wrap">
-    <p class="eyebrow">05 / <span lang="en">run it</span><span lang="zh-Hant">跑起來</span></p>
+    <p class="eyebrow">07 / <span lang="en">run it</span><span lang="zh-Hant">跑起來</span></p>
     <h2 id="h-qs"><span lang="en">30-Second Quickstart</span><span lang="zh-Hant">30 秒快速上手</span></h2>
 
     <ol class="steps">
@@ -674,6 +778,10 @@ noncegate    # listens on http://127.0.0.1:8180</code></pre>
     var links = document.querySelectorAll('[data-set-lang]');
     for (var i = 0; i < links.length; i++) {
       links[i].setAttribute('aria-current', links[i].getAttribute('data-set-lang') === l ? 'true' : 'false');
+    }
+    var shots = document.querySelectorAll('img[data-alt-en]');
+    for (var si = 0; si < shots.length; si++) {
+      shots[si].setAttribute('alt', shots[si].getAttribute(l === 'zh' ? 'data-alt-zh' : 'data-alt-en'));
     }
     try { localStorage.setItem('noncegate-lang', l); } catch (e) {}
     if (push) {
