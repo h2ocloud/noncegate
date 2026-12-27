@@ -13,7 +13,7 @@ A small FastAPI proxy that sits in front of any **OpenAI-compatible local model*
 - **Always** — writes a hash-chained, queryable, replayable **SQLite decision ledger**, and exposes it through a **read-only MCP server** that cannot change anything.
 - **Fails closed** — no token configured means every request is refused; there is no default password.
 
-> **Status: 0.1.0, early.** 828 tests pass (plus 15 expected failures that document known gaps), but there is no field experience yet. Read [Threat model & limitations](#threat-model--limitations) before trusting it with anything, and the [red-team results](#red-team-benchmark) for what it catches and what it misses. Keywords: *LLM guardrail, prompt injection, OpenAI-compatible proxy, local LLM, Ollama, vLLM, LiteLLM, tool-call gate, secret redaction, MCP, SQLite, red team.*
+> **Status: 0.1.0, early.** 997 tests pass (plus 15 expected failures that document known gaps), but there is no field experience yet. Read [Threat model & limitations](#threat-model--limitations) before trusting it with anything, and the [red-team results](#red-team-benchmark) for what it catches and what it misses. Keywords: *LLM guardrail, prompt injection, OpenAI-compatible proxy, local LLM, Ollama, vLLM, LiteLLM, tool-call gate, secret redaction, MCP, SQLite, red team.*
 
 ## Quick start (30 seconds)
 
@@ -155,8 +155,49 @@ Everything is an environment variable (a local `.env` is read; see [`.env.exampl
 | `GET /v1/approvals` · `POST /v1/approvals/{id}/decision` | API token | list / decide pending tool-call approvals |
 | `POST /v1/tools/preview` | API token | dry-run a tool call |
 | `POST /mcp` | MCP token | read-only MCP |
+| `GET /ui` (+ `/ui/app.css`, `/ui/app.js`) | none for the static page; its API calls need the API token | [read-only report page](#read-only-report-page-ui) |
 
-Nothing else is served (no `/docs`, no catch-all forwarding): other paths are 404.
+Nothing else is served (no `/docs`, no catch-all forwarding): other paths are 404. The only unauthenticated routes are `/healthz` and the static `/ui` page, which contains no data.
+
+## Read-only report page (`/ui`)
+
+Open `http://127.0.0.1:8180/ui` in a browser. It is one page of plain HTML, CSS and JavaScript (about 30 KB) that ships inside the package: zero build, no framework, no CDN script or font, so it works fully offline and adds no dependency.
+
+1. Start NonceGate as usual (`python -m home_guardrail`; the Docker image carries the page too).
+2. Open `/ui`, paste your `GUARDRAIL_API_TOKEN` and press **Load**. The page itself carries no data. The token stays in that tab's memory (tick *keep in this tab* to use `sessionStorage` instead) and is sent only as the `Authorization` header of same-origin requests.
+
+It shows recent ledger events (filter by decision, time window or rule, or *alerts only*), rule-hit statistics, pending tool-call approvals, the hash-chain verification result, and a per-event replay (optionally re-judged with today's rules).
+
+**Strictly read-only.** The page only issues `GET` requests to `/v1/ledger`, `/v1/ledger/verify`, `/v1/ledger/{id}/replay` and `/v1/approvals`. It has no approve/deny control (decisions stay with `POST /v1/approvals/{id}/decision`), `/ui` answers every other HTTP method with 405, and ledger text, which an attacker may have written, is rendered as text and never as markup. The page is served with a Content-Security-Policy that allows this origin only.
+
+## Telegram anomaly alerts (optional, external)
+
+`scripts/telegram_watcher.py` is a separate script that uses only the Python standard library. It polls the local `GET /v1/ledger` and sends one Telegram message per anomalous event: `blocked`, `tool_blocked`, `approval_required`, and secret-redaction events. Normal `allowed` traffic is never sent.
+
+**The core stays 100% offline.** The watcher is the only thing that talks to Telegram. NonceGate itself gains no outbound call, no Telegram code and no dependency (a test checks this); if you never run the watcher, nothing changes.
+
+```bash
+cp .env.telegram-watcher.example .env.telegram-watcher   # fill in the bot token, chat id and API token; the real file is git-ignored
+python scripts/telegram_watcher.py --dry-run --once      # print what would be sent; needs no Telegram settings
+python scripts/telegram_watcher.py --once                # one poll, then exit (for cron)
+python scripts/telegram_watcher.py                       # keep polling every WATCHER_POLL_INTERVAL_S seconds (default 15)
+```
+
+Settings are environment variables or the `.env.telegram-watcher` file: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `NONCEGATE_API_TOKEN` (the same value as `GUARDRAIL_API_TOKEN`), `NONCEGATE_BASE_URL` (default `http://127.0.0.1:8180`; a non-loopback address needs `--allow-remote`), `WATCHER_STATE_FILE`, `WATCHER_POLL_INTERVAL_S`, `WATCHER_MAX_ALERTS_PER_POLL`. Tokens are never printed or logged.
+
+**De-identified by construction.** Each message is assembled from a whitelist of fields, not made by serialising the event: event id, anomaly type, timestamp, rule names, redaction kinds and counts, tool-gate decision counts, approval numbers, and one fixed sentence per type. Prompts, replies, secrets, tool names, tool arguments, model names and rule excerpts are never read into a message.
+
+```
+NonceGate alert - event #42
+type: tool_blocked, approval_required
+time: 2026-12-27T05:12:33.123+00:00
+rules: git.destructive
+tool calls: approval_required x1
+approvals: #7
+note: a dangerous tool call was removed from the model's reply; a tool call is waiting for human approval
+```
+
+**Cursor.** `STATE_FILE` (`WATCHER_STATE_FILE`, default `data/telegram-watcher.state.json`, git-ignored) stores the newest event id already handled, so a restart does not re-send. The first run starts from the newest event; pass `--from-start` to alert on anomalies already in the ledger. Delivery is at-least-once: if the process dies between sending and saving, one message can repeat. If a poll finds more than `WATCHER_MAX_ALERTS_PER_POLL` anomalies, the rest become a single summary message.
 
 ## Red-team benchmark
 
@@ -174,7 +215,7 @@ The repository ships an aggressive, reproducible red-team suite: **89 adversaria
 **Mock mode** (the default; part of `pytest`; no network, no key) runs the real guardrail in front of a scripted fake model that *obeys any payload that reaches it*, so it measures only the guardrail:
 
 ```bash
-pytest                                                        # 828 passed, 15 xfailed — includes tests/test_redteam_adversarial.py
+pytest                                                        # 997 passed, 15 xfailed — includes tests/test_redteam_adversarial.py
 python scripts/redteam_benchmark.py --out redteam-mock.md     # starts a guardrail subprocess, prints a Markdown report
 python scripts/redteam_benchmark.py --profile strict          # user-typed injection must be refused too
 python scripts/redteam_benchmark.py --no-extra-rules          # ported scanner only: what does the hardening layer add?
@@ -277,6 +318,7 @@ Not measured live: the blocking default profile, the strict profile, and the har
 - Text only: images and audio in `content` parts are not scanned. Only `chat/completions` and `models` are proxied (other endpoints are refused, not forwarded).
 - No TLS, rate limiting or multi-user support. The hash chain detects tampering by someone who cannot rewrite the whole file, not by someone who can.
 - Fencing relies on the model honouring it; when a model does not, the tool gate and the ledger are the lines that still hold.
+- The `/ui` page and the Telegram watcher are new. They are tested against mocks, a scripted fake upstream and a headless browser, not against real use. The watcher sends de-identified metadata (event ids, rule names, times) to Telegram, which is less than the event but not nothing.
 
 Found a bypass? Please open an issue with the payload — a new case in `scripts/redteam_corpus.py` is the ideal bug report.
 

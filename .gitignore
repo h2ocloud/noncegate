@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+!.env.telegram-watcher.example
 data/
 *.sqlite3
 *.sqlite3-wal
@@ -9,6 +10,8 @@ data/
 *.db
 *.pem
 *.key
+# Telegram watcher cursor (it normally lives under data/, which is ignored; this covers a copy kept in the repo root)
+telegram-watcher.state*.json
 
 # Python / tooling
 .venv/

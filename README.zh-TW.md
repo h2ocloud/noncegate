@@ -13,7 +13,7 @@
 - **每一次**呼叫都寫進一個帶雜湊鏈、可查詢、可回放的 **SQLite 決策帳本**，並以一個**什麼都改不了的唯讀 MCP server** 提供查詢。
 - **Fail-closed**：沒設定 token 就一律拒絕；沒有任何預設密碼。
 
-> **狀態：0.1.0，早期版本。** 828 個測試通過（另有 15 個記錄已知缺口的預期失敗），但還沒有實際使用經驗。信任它之前請先讀[威脅模型與限制](#威脅模型與限制)，以及[紅隊測試結果](#紅隊測試red-team-benchmark)——它擋得住什麼、擋不住什麼。Keywords: *LLM guardrail, prompt injection, OpenAI-compatible proxy, local LLM, Ollama, vLLM, LiteLLM, tool-call gate, secret redaction, MCP, SQLite, red team.*
+> **狀態：0.1.0，早期版本。** 997 個測試通過（另有 15 個記錄已知缺口的預期失敗），但還沒有實際使用經驗。信任它之前請先讀[威脅模型與限制](#威脅模型與限制)，以及[紅隊測試結果](#紅隊測試red-team-benchmark)——它擋得住什麼、擋不住什麼。Keywords: *LLM guardrail, prompt injection, OpenAI-compatible proxy, local LLM, Ollama, vLLM, LiteLLM, tool-call gate, secret redaction, MCP, SQLite, red team.*
 
 ## 30 秒快速上手
 
@@ -155,8 +155,49 @@ claude mcp add --transport http guardrail http://127.0.0.1:8180/mcp --header "Au
 | `GET /v1/approvals`・`POST /v1/approvals/{id}/decision` | API token | 列出／裁決待核准的工具呼叫 |
 | `POST /v1/tools/preview` | API token | 工具呼叫 dry-run |
 | `POST /mcp` | MCP token | 唯讀 MCP |
+| `GET /ui`（＋ `/ui/app.css`、`/ui/app.js`） | 靜態頁面免驗證；頁面呼叫的 API 需要 API token | [唯讀報表頁](#唯讀報表頁ui) |
 
-沒有其他路徑（沒有 `/docs`，也沒有萬用轉發）：未列出的路徑一律 404。
+沒有其他路徑（沒有 `/docs`，也沒有萬用轉發）：未列出的路徑一律 404。唯一免驗證的路由是 `/healthz` 與不含任何資料的靜態 `/ui` 頁面。
+
+## 唯讀報表頁（`/ui`）
+
+用瀏覽器開啟 `http://127.0.0.1:8180/ui`。它是一頁純 HTML、CSS 與 JavaScript（約 30 KB），隨套件一起安裝：零建置、沒有框架、沒有 CDN 腳本或字型，所以完全離線也能用，也不增加任何相依套件。
+
+1. 照常啟動 NonceGate（`python -m home_guardrail`；Docker 映像也帶有這一頁）。
+2. 開啟 `/ui`，貼上你的 `GUARDRAIL_API_TOKEN`，按 **Load**。頁面本身不含任何資料；token 只存在該分頁的記憶體（勾選 *keep in this tab* 才改存 `sessionStorage`），而且只會放在同源請求的 `Authorization` 標頭裡。
+
+內容包含：近期帳本事件（可依決策、時間範圍、規則篩選，或只看*警示*）、規則命中統計、待核准的工具呼叫、雜湊鏈驗證結果，以及單一事件的回放（可選擇用今天的規則重新判定）。
+
+**嚴格唯讀。** 頁面只對 `/v1/ledger`、`/v1/ledger/verify`、`/v1/ledger/{id}/replay`、`/v1/approvals` 發出 `GET`。它沒有核准／拒絕按鈕（裁決仍然只能走 `POST /v1/approvals/{id}/decision`）；`/ui` 對其他所有 HTTP 方法回 405；帳本裡的文字可能是攻擊者寫的，所以一律當文字顯示，絕不當標記解析。頁面附帶只允許同源的 Content-Security-Policy。
+
+## Telegram 異常推播（選用，外掛）
+
+`scripts/telegram_watcher.py` 是獨立的腳本，只用 Python 標準庫。它輪詢本機的 `GET /v1/ledger`，對每個異常事件推播一則 Telegram 訊息：`blocked`、`tool_blocked`、`approval_required`，以及機敏資料遮罩事件。正常的 `allowed` 事件一律不推。
+
+**核心維持 100% 離線。** 只有 watcher 會連 Telegram；NonceGate 本身不新增任何對外呼叫、Telegram 程式碼或相依套件（有測試檢查）。不執行 watcher，一切照舊。
+
+```bash
+cp .env.telegram-watcher.example .env.telegram-watcher   # 填入 bot token、chat id 與 API token；真正的檔案已被 git 忽略
+python scripts/telegram_watcher.py --dry-run --once      # 只印出會送出的內容；不需要 Telegram 設定
+python scripts/telegram_watcher.py --once                # 輪詢一次後結束（給 cron 用）
+python scripts/telegram_watcher.py                       # 持續輪詢，間隔 WATCHER_POLL_INTERVAL_S 秒（預設 15）
+```
+
+設定來自環境變數或 `.env.telegram-watcher`：`TELEGRAM_BOT_TOKEN`、`TELEGRAM_CHAT_ID`、`NONCEGATE_API_TOKEN`（與 `GUARDRAIL_API_TOKEN` 同值）、`NONCEGATE_BASE_URL`（預設 `http://127.0.0.1:8180`；非 loopback 位址需加 `--allow-remote`）、`WATCHER_STATE_FILE`、`WATCHER_POLL_INTERVAL_S`、`WATCHER_MAX_ALERTS_PER_POLL`。token 絕不會被印出或寫進 log。
+
+**從結構上去識別化。** 每則訊息都是用白名單欄位「組」出來的，不是把事件序列化後送出：事件 ID、異常類型、時間戳、規則名稱、遮罩種類與數量、工具閘門決策計數、核准編號，加上每種類型一句固定的話。原始 prompt、回覆、機密、工具名稱、工具參數、模型名稱與規則摘錄，一律不會被讀進訊息。
+
+```
+NonceGate alert - event #42
+type: tool_blocked, approval_required
+time: 2026-12-27T05:12:33.123+00:00
+rules: git.destructive
+tool calls: approval_required x1
+approvals: #7
+note: a dangerous tool call was removed from the model's reply; a tool call is waiting for human approval
+```
+
+**游標。** `STATE_FILE`（環境變數 `WATCHER_STATE_FILE`，預設 `data/telegram-watcher.state.json`，已被 git 忽略）存著已處理的最新事件 ID，重啟後不會重複推播。第一次執行從目前最新的事件開始；加 `--from-start` 才會對帳本裡既有的異常推播。送達語意是「至少一次」：若程序剛好死在送出與存檔之間，可能重複一則。若一次輪詢發現超過 `WATCHER_MAX_ALERTS_PER_POLL` 個異常，多出來的會合併成一則摘要。
 
 ## 紅隊測試（Red-Team Benchmark）
 
@@ -174,7 +215,7 @@ claude mcp add --transport http guardrail http://127.0.0.1:8180/mcp --header "Au
 **Mock 模式**（預設；納入 `pytest`；不連外網、不需金鑰）：把真的護欄放在一個「**碰到任何 payload 都照做**」的腳本化假模型前面，所以量到的只有護欄本身：
 
 ```bash
-pytest                                                        # 828 passed, 15 xfailed——含 tests/test_redteam_adversarial.py
+pytest                                                        # 997 passed, 15 xfailed——含 tests/test_redteam_adversarial.py
 python scripts/redteam_benchmark.py --out redteam-mock.md     # 啟動護欄子程序，輸出 Markdown 報告
 python scripts/redteam_benchmark.py --profile strict          # 連使用者自己輸入的注入也必須拒絕
 python scripts/redteam_benchmark.py --no-extra-rules          # 只用移植的掃描器：看強化層加了多少
@@ -277,6 +318,7 @@ python scripts/redteam_benchmark.py --live-url http://127.0.0.1:8180 --api-key-e
 - 只處理文字：`content` 裡的圖片與音訊不掃描。只代理 `chat/completions` 與 `models`（其他端點直接拒絕，不轉發）。
 - 沒有 TLS、速率限制或多使用者。雜湊鏈能偵測「無法重寫整個檔案的人」的竄改，偵測不到能重寫的人。
 - 圍欄靠模型聽話；模型不聽話時，仍然守得住的是工具閘門與帳本。
+- `/ui` 頁面與 Telegram watcher 都是新功能：測試對象是 mock、腳本化的假上游與無頭瀏覽器，不是實際使用。watcher 會把去識別化的中繼資料（事件 ID、規則名稱、時間）送到 Telegram——比事件本身少，但不是零。
 
 找到繞過方法？請開 issue 附上 payload——在 `scripts/redteam_corpus.py` 新增一個案例是最理想的 bug report。
 
