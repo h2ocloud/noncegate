@@ -30,6 +30,10 @@ home-guardrail = "home_guardrail.__main__:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+# The read-only /ui report page ships inside the package (wheel and Docker image alike).
+[tool.setuptools.package-data]
+home_guardrail = ["ui/*.html", "ui/*.css", "ui/*.js"]
+
 [tool.pytest.ini_options]
 pythonpath = ["src", "."]
 testpaths = ["tests"]

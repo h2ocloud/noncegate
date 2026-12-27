@@ -9,8 +9,9 @@ Endpoints
 ``GET  /v1/approvals``                 pending/decided human approvals;  ``POST /v1/approvals/{id}/decision``
 ``POST /v1/tools/preview``             dry-run a tool call
 ``POST /mcp``                          read-only MCP server (Streamable HTTP, own token)
+``GET  /ui``                           read-only report page (static HTML/CSS/JS, carries no data; see ``webui.py``)
 
-Everything except ``/healthz`` requires ``Authorization: Bearer <token>`` and refuses
+Everything except ``/healthz`` and the static ``/ui`` page requires ``Authorization: Bearer <token>`` and refuses
 when no token is configured. Every call that reaches the model path is written to the
 ledger **before** the reply is released; if the ledger cannot be written the reply is
 withheld (503) rather than delivered unrecorded.
@@ -42,6 +43,7 @@ from .replay import build_replay
 from .sse import sse_events
 from .toolgate import evaluate_tool_call, preview
 from .upstream import Upstream, UpstreamError
+from .webui import register_ui
 
 __all__ = ["Runtime", "create_app"]
 
@@ -376,6 +378,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not isinstance(body, dict) or not isinstance(body.get("name"), str) or not body["name"]:
             return error_response(400, "body must be an object with a string 'name' (and optional 'arguments')", "invalid_request_error", "invalid_request")
         return JSONResponse(preview(evaluate_tool_call(body["name"], body.get("arguments"))))
+
+    # ------------------------------------------------------------------ read-only report page
+
+    register_ui(app)
 
     # ------------------------------------------------------------------ MCP
 
