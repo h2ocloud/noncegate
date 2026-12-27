@@ -322,6 +322,14 @@ Not measured live: the blocking default profile, the strict profile, and the har
 
 Found a bypass? Please open an issue with the payload — a new case in `scripts/redteam_corpus.py` is the ideal bug report.
 
+## Rust single binary (experimental, `feat/rust-single-binary`)
+
+[`rust/`](rust/README.md) holds a feature-parity port of this service to one static executable: no Python, no
+container, no GPU, about 4.5 MB on disk, a few milliseconds to start. It serves the same HTTP API, reads the same
+environment variables, writes the same SQLite ledger (each build can verify and extend the other's), and passes the
+same red-team corpus with the same per-case results. The Python package stays the reference implementation. Build with
+`cd rust && cargo build --release`; details, measurements and the list of differences are in `rust/README.md`.
+
 ## Development
 
 ```bash

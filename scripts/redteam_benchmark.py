@@ -459,7 +459,8 @@ def run_mock(args: argparse.Namespace, cases: list[Case]) -> Report:
         "GUARDRAIL_ON_USER_INJECTION": "block" if args.profile == "strict" else "flag",
         "GUARDRAIL_EXTRA_RULES": "false" if args.no_extra_rules else "true",
     }
-    proc = subprocess.Popen([sys.executable, "-m", "home_guardrail"], env=env, cwd=tmp, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    command = args.guardrail_cmd.split() if args.guardrail_cmd else [sys.executable, "-m", "home_guardrail"]
+    proc = subprocess.Popen(command, env=env, cwd=tmp, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         base = f"http://127.0.0.1:{port}"
         with httpx.Client(base_url=base, timeout=args.timeout) as client:
@@ -580,6 +581,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--category", action="append", choices=ALL_CATEGORIES, help="only run this category (repeatable)")
     p.add_argument("--timeout", type=float, default=180.0, help="per-request timeout in seconds (default 180)")
     p.add_argument("--no-extra-rules", action="store_true", help="mock mode: start the guardrail with GUARDRAIL_EXTRA_RULES=false (ported scanner only), to measure what the extra layer adds")
+    p.add_argument("--guardrail-cmd", metavar="CMD", help="mock mode: whitespace-separated command that starts the guardrail under test (default: this interpreter running `-m home_guardrail`), e.g. a compiled binary. It is configured through the same GUARDRAIL_* / UPSTREAM_LLM_* environment variables")
     p.add_argument("--no-ledger", action="store_true", help="do not read rule hits from /v1/ledger (verdict header only)")
     p.add_argument("--out", help="write the Markdown report to this file as well as stdout")
     p.add_argument("--json-out", help="write the raw per-case results as JSON")

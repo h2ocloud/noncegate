@@ -1,0 +1,46 @@
+[package]
+name = "noncegate"
+version = "0.1.0"
+edition = "2021"
+description = "NonceGate (Rust): a single static-binary security airlock for local LLMs"
+license = "AGPL-3.0-only"
+repository = "https://github.com/h2ocloud/noncegate"
+rust-version = "1.80"
+
+[[bin]]
+name = "noncegate"
+path = "src/main.rs"
+
+[lib]
+name = "noncegate"
+path = "src/lib.rs"
+
+[features]
+default = ["telegram"]
+# The isolated Telegram watcher subcommand. Build with --no-default-features for a binary that contains no
+# Telegram code at all.
+telegram = []
+
+[dependencies]
+axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "query", "tokio"] }
+fancy-regex = "0.22.0"
+getrandom = "0.3.4"
+hex = "0.4.3"
+regex = "1.13.2"
+regex-syntax = "0.8"
+rusqlite = { version = "0.40.2", features = ["bundled"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
+sha2 = "0.10.9"
+subtle = "2.6.1"
+tokio = { version = "1.53.4", features = ["rt-multi-thread", "net", "time", "macros", "signal", "sync"] }
+unicode-general-category = "1.1.0"
+unicode-normalization = "0.1.26"
+ureq = { version = "3.2.1", default-features = false, features = ["rustls", "json"] }
+
+[profile.release]
+lto = true
+codegen-units = 1
+opt-level = "z"
+strip = true
+panic = "abort"
