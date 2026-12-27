@@ -1,0 +1,35 @@
+# NonceGate (https://github.com/h2ocloud/noncegate). One container. SQLite lives on a named volume; the model stays wherever you run it.
+#   cp .env.example .env   # then set the two tokens and UPSTREAM_LLM_BASE_URL
+#   docker compose up -d --build
+name: noncegate
+
+services:
+  guardrail:
+    build: .
+    image: noncegate:local
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # The container always listens on 8180 and 0.0.0.0; what the *host* exposes is the ports line below.
+      GUARDRAIL_HOST: 0.0.0.0
+      GUARDRAIL_PORT: "8180"
+      GUARDRAIL_LEDGER_PATH: /data/ledger.sqlite3
+    ports:
+      # Loopback by default: nothing else on the network can reach the guardrail unless you change this on purpose.
+      - "${GUARDRAIL_PUBLISH_HOST:-127.0.0.1}:${GUARDRAIL_PORT:-8180}:8180"
+    volumes:
+      - guardrail-data:/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # reach a model server running on the Docker host
+    mem_limit: 384m
+    pids_limit: 128
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  guardrail-data:

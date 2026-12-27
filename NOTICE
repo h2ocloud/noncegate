@@ -1,0 +1,98 @@
+NonceGate
+=========
+
+(formerly published as "Local LLM Guardrail"; https://github.com/h2ocloud/noncegate;
+landing page https://h2ocloud.github.io/noncegate/)
+
+Copyright (c) 2026 NonceGate contributors.
+Distributed under the GNU Affero General Public License, version 3 (see LICENSE).
+
+
+1. Where this project comes from
+--------------------------------
+
+The guardrail architecture of this project is INSPIRED BY AND REFINED FROM AiSOC,
+https://github.com/beenuar/AiSOC  (GNU AGPL-3.0). Specifically, these three ideas are
+AiSOC's:
+
+  * a per-request random-nonce fence around untrusted content, so that data cannot
+    forge its way out of the data block (prompt-injection fence);
+  * a replayable decision ledger (an audit record of what the guardrail saw, decided
+    and delivered, which can be re-evaluated under later rules);
+  * a read-only-by-default MCP permission boundary (bearer auth, fail-closed, dry-run).
+
+This repository is a new, standalone repository with a fresh history. It is not a GitHub
+fork, and it is not affiliated with, endorsed by or maintained by the AiSOC authors. The
+names and marks of AiSOC belong to its authors.
+
+Source of the ported material: AiSOC at commit 586ee13970 (main, 2026-12).
+
+
+2. What was ported from AiSOC, and what was written here
+--------------------------------------------------------
+
+PORTED (the design, rule tables and test cases are upstream's; each file's header names its
+upstream source, and the modifications are listed below):
+
+  This repository                                  Upstream path (beenuar/AiSOC)
+  -----------------------------------------------  ---------------------------------------------------
+  src/home_guardrail/prompting/envelope.py         services/agents/app/prompting/envelope.py
+  src/home_guardrail/prompting/sanitizer.py        services/agents/app/investigator/prompt_sanitizer.py
+  src/home_guardrail/prompting/tool_results.py     services/agents/app/prompting/tool_results.py
+  tests/test_envelope.py                           services/agents/tests/test_prompt_envelope.py
+  tests/test_sanitizer.py                          services/agents/tests/test_prompt_sanitizer.py
+  tests/test_machine_field_prior.py                services/agents/tests/test_injection_machine_field_prior.py
+  tests/test_tool_results.py                       services/agents/tests/test_tool_result_channel.py
+  tests/adversarial/injection_corpus.py            services/agents/tests/adversarial/injection_corpus.py
+  tests/adversarial/test_injection_eval.py         services/agents/tests/adversarial/test_injection_eval.py
+  tests/adversarial/test_asserted_verdict.py       services/agents/tests/adversarial/test_asserted_verdict.py
+
+Modifications to the ported files (AGPL-3.0 section 5(a): this is a modified version):
+relative imports instead of the upstream package layout; string evidence is rendered as
+text instead of a JSON-quoted string; a system-rule variant for requests whose tool results
+are fenced; the tool-name vocabulary extended with run_shell, execute_command, delete_file
+and send_email, and the registered tool names of this project's MCP server; the SOC-agent
+rendering helper and the agent-wiring tests removed; test fixtures that contained private
+or public IP addresses replaced with documentation-range addresses. Modified 2026-12-26.
+
+NOT PORTED, written for this project (not copied from AiSOC):
+
+  * the OpenAI-compatible proxy, authentication, upstream client and SSE replay;
+  * the dangerous tool-call gate, approvals and dry-run preview (src/home_guardrail/toolgate.py);
+  * secret and personal-data redaction (src/home_guardrail/redact.py);
+  * the SQLite decision ledger, hash chain and replay (src/home_guardrail/ledger.py, replay.py);
+  * the read-only MCP server, in Python (AiSOC's MCP server is TypeScript and was not used);
+  * the hardening layer (src/home_guardrail/hardening.py);
+  * configuration, Dockerfile, docker-compose.yml, CI, documentation;
+  * the red-team suite (scripts/redteam_corpus.py, scripts/redteam_benchmark.py,
+    tests/test_redteam_adversarial.py).
+
+REMOVED from AiSOC: everything else, including the alert pipeline and services, the
+~100 enterprise connectors, the detection-rule library, playbooks, hunts, the web console,
+the SDKs and CLI, and the Kafka, Zookeeper, OpenSearch, ClickHouse, Neo4j, Qdrant, Redis,
+Postgres, Ollama and LiteLLM deployment stack.
+
+
+3. License files
+----------------
+
+LICENSE       GNU Affero General Public License v3.0 -- the license of this project and of
+              the AiSOC releases the ported files derive from. If you modify this software
+              and let others interact with it over a network, section 13 requires you to
+              offer them the corresponding source.
+
+LICENSE.MIT   Upstream's retained MIT notice. AiSOC releases up to and including v23.9.0
+              were MIT-licensed and that copyright notice must accompany code that derives
+              from them. It is kept unchanged. The ported files derive from later,
+              AGPL-3.0 releases, so the project as a whole is distributed under AGPL-3.0.
+
+The upstream attribution above and in README.md / README.zh-TW.md must be kept when you
+redistribute this project or a modified version of it.
+
+
+4. Third-party software
+-----------------------
+
+Not bundled; installed from PyPI when you install the project: FastAPI (MIT), Starlette
+(BSD-3-Clause), Uvicorn (BSD-3-Clause), HTTPX (BSD-3-Clause), Pydantic (MIT). Development
+only: pytest (MIT), Ruff (MIT). Each is under its own license.
